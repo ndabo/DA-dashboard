@@ -1,0 +1,8 @@
+# Dark theme for the DA Dashboard. Safe to commit (secrets.toml is gitignored).
+[theme]
+base = "dark"
+primaryColor = "#F97316"
+backgroundColor = "#0F0F0F"
+secondaryBackgroundColor = "#1A1A1A"
+textColor = "#FAFAFA"
+font = "sans serif"

@@ -1,0 +1,97 @@
+"""Plotly step chart for the Day-Ahead LMP series (plan.md §6).
+
+Renders DA LMP as a `vh` step curve (no fill) with horizontal dashed reference
+lines: LMP Strike (always), ESA Strike (only when toggled on), and Exposure
+(only when Hours > 0). LCOE Strike is NEVER plotted.
+"""
+from __future__ import annotations
+
+import pandas as pd
+import plotly.graph_objects as go
+
+_DA_COLOR = "#F97316"        # primary orange — base DA LMP curve
+_DISPATCH_COLOR = "#EF4444"  # red — hours above the LMP strike (dispatch)
+_LMP_COLOR = "#94A3B8"       # slate — dispatch threshold
+_ESA_COLOR = "#22C55E"       # green — contracted billing rate
+_EXPOSURE_COLOR = "#EF4444"  # red — realized average when dispatching
+
+
+def build_lmp_figure(
+    hourly: pd.DataFrame,
+    lmp_strike: float,
+    *,
+    esa_strike: float | None = None,
+    show_esa: bool = False,
+    exposure: float | None = None,
+    lcoe_strike: float | None = None,  # accepted for a uniform call site; never drawn
+    title: str | None = None,
+) -> go.Figure:
+    """Build the DA LMP step figure with conditional dashed reference lines."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=hourly["hour_ending"],
+            y=hourly["avg_da_lmp"],
+            mode="lines",
+            line={"shape": "vh", "color": _DA_COLOR, "width": 2},
+            fill=None,
+            name="DA LMP",
+            hovertemplate="HE %{x}: $%{y:.2f}/MWh<extra></extra>",
+        )
+    )
+
+    # Overlay dispatch hours (price strictly above the LMP strike) in red so
+    # the user can see at a glance which hours should dispatch. Non-dispatch
+    # hours are masked to None, breaking the red line into just those blocks.
+    dispatch_y = [
+        p if p > lmp_strike else None for p in hourly["avg_da_lmp"]
+    ]
+    fig.add_trace(
+        go.Scatter(
+            x=hourly["hour_ending"],
+            y=dispatch_y,
+            mode="lines+markers",
+            line={"shape": "vh", "color": _DISPATCH_COLOR, "width": 3},
+            marker={"color": _DISPATCH_COLOR, "size": 7},
+            connectgaps=False,
+            name="Dispatch hour (> LMP Strike)",
+            hovertemplate="HE %{x}: $%{y:.2f}/MWh — dispatch<extra></extra>",
+        )
+    )
+
+    fig.add_hline(
+        y=lmp_strike,
+        line_dash="dash",
+        line_color=_LMP_COLOR,
+        annotation_text=f"LMP Strike ${lmp_strike:g}",
+        annotation_position="top left",
+    )
+    if show_esa and esa_strike is not None:
+        fig.add_hline(
+            y=esa_strike,
+            line_dash="dash",
+            line_color=_ESA_COLOR,
+            annotation_text=f"ESA Strike ${esa_strike:g}",
+            annotation_position="top left",
+        )
+    if exposure is not None:
+        fig.add_hline(
+            y=exposure,
+            line_dash="dash",
+            line_color=_EXPOSURE_COLOR,
+            annotation_text=f"Exposure ${exposure:.2f}",
+            annotation_position="bottom left",
+        )
+
+    fig.update_layout(
+        title=title,
+        xaxis_title="Hour ending",
+        yaxis_title="$/MWh",
+        margin={"l": 10, "r": 10, "t": 40 if title else 20, "b": 10},
+        height=420,
+        showlegend=True,  # so the red "Dispatch hour" series is labeled
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "x": 0},
+        hovermode="x unified",
+    )
+    fig.update_xaxes(dtick=1)
+    return fig
