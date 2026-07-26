@@ -41,18 +41,21 @@ streamlit run app.py           # opens http://localhost:8501
 
 ### Configuration
 
-The PJM Data Miner 2 subscription key is resolved in this order:
+Two settings, both resolved from Streamlit secrets first, then env / `.env`:
 
-1. Streamlit secrets — `.streamlit/secrets.toml` (for deployment)
-2. Environment / local `.env` — `PJM_API_KEY=...`
+- `PJM_API_KEY` — Data Miner 2 subscription key.
+- `APP_PASSWORD` — shared access password. The whole app is gated behind it;
+  anyone without it can't use the tool. If it's unset the app **fails closed**
+  (nobody gets in) rather than deploying world-open.
 
 **Neither `.env` nor `.streamlit/secrets.toml` is committed** — both are
 gitignored. Copy the template to get started:
 
 ```bash
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then edit
-# or, for local dev:
-echo 'PJM_API_KEY="your-key"' > .env
+# or, for local dev, a .env with:
+#   PJM_API_KEY  = "your-key"
+#   APP_PASSWORD = "your-shared-password"
 ```
 
 ## Usage
@@ -99,10 +102,13 @@ pivot exactly, plus DST and edge-case coverage.
    at `app.py`.
 3. In **App settings → Secrets**, add:
    ```toml
-   PJM_API_KEY = "your-data-miner-2-subscription-key"
+   PJM_API_KEY  = "your-data-miner-2-subscription-key"
+   APP_PASSWORD = "your-shared-password"
    ```
-4. Deploy. The key is read via `config.get_api_key()`; nothing sensitive is in
-   the repo.
+4. Deploy. Secrets are read via `config.get_api_key()` /
+   `config.get_app_password()`; nothing sensitive is in the repo. Share the
+   URL and the password with your partner — the password gate blocks anyone
+   else, even though the app is publicly reachable.
 
 ## Project structure
 

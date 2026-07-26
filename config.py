@@ -82,3 +82,23 @@ def get_api_key() -> str | None:
     if key:
         return key.strip().strip('"').strip("'")
     return None
+
+
+def get_app_password() -> str | None:
+    """Resolve the shared access password (Streamlit secrets or env/.env).
+
+    Returns None when unset so the gate can fail closed instead of allowing
+    open access.
+    """
+    try:
+        import streamlit as st
+
+        if "APP_PASSWORD" in st.secrets:
+            return str(st.secrets["APP_PASSWORD"])
+    except Exception:
+        pass
+
+    pw = os.getenv("APP_PASSWORD")
+    if pw:
+        return pw.strip().strip('"').strip("'")
+    return None

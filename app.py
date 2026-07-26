@@ -13,6 +13,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
+import auth
 import config
 from chart import build_lmp_figure
 from core.metrics import Results, building_load, compute
@@ -183,6 +184,8 @@ def render_metrics(inp: dict, r: Results) -> None:
 
 
 def main() -> None:
+    auth.require_password()  # gate the whole app behind the shared password
+
     st.title("⚡ DA Dashboard")
     st.caption("PJM Day-Ahead LMP exposure, savings, and profit vs. ESA contract")
 
