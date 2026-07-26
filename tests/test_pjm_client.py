@@ -80,6 +80,17 @@ def test_fetch_pages_until_all_rows_retrieved():
     assert [c["params"]["startRow"] for c in sess.calls] == [1, 3, 5]
 
 
+def test_fetch_requests_a_full_day_ept_range():
+    # Data Miner 2 needs a datetime range, inclusive of both endpoints; the
+    # 00:00-to-23:59 window yields exactly the 24 hourly marks (verified live).
+    sess = _FakeSession([_Resp(200, {"items": _rows(1), "totalRows": 1})])
+    fetch_da_hrl_lmps("PSEG", date(2026, 7, 23), api_key="k", session=sess)
+    assert (
+        sess.calls[0]["params"]["datetime_beginning_ept"]
+        == "2026-07-23 00:00 to 2026-07-23 23:59"
+    )
+
+
 def test_fetch_retries_on_5xx_then_succeeds():
     slept = []
     sess = _FakeSession(

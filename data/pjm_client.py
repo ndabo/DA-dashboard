@@ -87,7 +87,10 @@ def fetch_da_hrl_lmps(
 
     url = f"{config.PJM_API_BASE}/{config.DA_HRL_LMPS_FEED}"
     headers = {"Ocp-Apim-Subscription-Key": api_key}
-    day_str = day.isoformat()
+    # Data Miner 2 filters on a range, inclusive of both ends; 00:00-to-23:59
+    # captures exactly the 24 hourly marks for the day (verified live).
+    d = day.isoformat()
+    ept_range = f"{d} 00:00 to {d} 23:59"
 
     rows: list[dict] = []
     start_row = 1
@@ -96,7 +99,7 @@ def fetch_da_hrl_lmps(
             "startRow": start_row,
             "rowCount": page_size,
             "zone": zone,
-            "datetime_beginning_ept": day_str,
+            "datetime_beginning_ept": ept_range,
             "fields": ",".join(config.DA_LMP_FIELDS),
         }
         data = _get_with_retry(
