@@ -106,7 +106,7 @@ def render_series(inp: dict) -> None:
     st.caption(f"{inp['zone']} · {inp['day']:%Y-%m-%d} · {len(series)} hourly intervals")
     st.line_chart(series, x="hour_ending", y="avg_da_lmp")  # interim; step chart in Phase 4
     with st.expander("Hourly series"):
-        st.dataframe(series, hide_index=True, use_container_width=True)
+        st.dataframe(series, hide_index=True, width="stretch")
 
 
 def main() -> None:
