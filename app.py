@@ -14,7 +14,8 @@ import pandas as pd
 import streamlit as st
 
 import config
-from core.metrics import building_load, compute
+from chart import build_lmp_figure
+from core.metrics import Results, building_load, compute
 from data.loader import get_hourly_lmps, to_hourly_series
 from data.pjm_client import PJMAPIError, load_from_csv
 
@@ -111,16 +112,6 @@ def render_series(inp: dict) -> None:
         )
         return
 
-    st.caption(f"{inp['zone']} · {inp['day']:%Y-%m-%d} · {len(series)} hourly intervals")
-    st.line_chart(series, x="hour_ending", y="avg_da_lmp")  # interim; step chart in Phase 4
-    with st.expander("Hourly series"):
-        st.dataframe(series, hide_index=True, width="stretch")
-
-    render_metrics(inp, series)
-
-
-def render_metrics(inp: dict, series: pd.DataFrame) -> None:
-    """Compute and display the Phase 3 figures (plan.md §5-6)."""
     r = compute(
         series["avg_da_lmp"].tolist(),
         inp["lmp_strike"],
@@ -129,6 +120,25 @@ def render_metrics(inp: dict, series: pd.DataFrame) -> None:
         inp["prime_power"],
     )
 
+    st.caption(f"{inp['zone']} · {inp['day']:%Y-%m-%d} · {len(series)} hourly intervals")
+    fig = build_lmp_figure(
+        series,
+        inp["lmp_strike"],
+        esa_strike=inp["esa_strike"],
+        show_esa=inp["show_esa"],
+        exposure=r.exposure,          # dashed line drawn only when Hours > 0
+        lcoe_strike=inp["lcoe_strike"],  # never plotted
+    )
+    st.plotly_chart(fig, width="stretch")
+
+    render_metrics(inp, r)
+
+    with st.expander("Hourly series"):
+        st.dataframe(series, hide_index=True, width="stretch")
+
+
+def render_metrics(inp: dict, r: Results) -> None:
+    """Display the Phase 3 figures (plan.md §5-6)."""
     if r.hours == 0:
         st.info(
             f"No hour clears the LMP Strike of ${inp['lmp_strike']}/MWh — "
