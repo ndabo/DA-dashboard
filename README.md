@@ -9,7 +9,8 @@ savings, revenue, cost, and profit against an ESA contract.
 - **Data:** live PJM Data Miner 2 `da_hrl_lmps` feed, or a CSV export for
   offline use.
 
-See [`plan.md`](plan.md) for the full spec, architecture, and phased build order.
+The full spec, architecture, and phased build order live in `plan.md` on the
+`development` branch.
 
 ## Features
 
