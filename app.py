@@ -56,20 +56,43 @@ def sidebar_inputs() -> dict:
 
     st.sidebar.header("Inputs")
     lmp_strike = st.sidebar.number_input(
-        "LMP Strike (L)  $/MWh", value=config.DEFAULTS["lmp_strike"], step=1
+        "LMP Strike (L)  $/MWh",
+        value=config.DEFAULTS["lmp_strike"],
+        step=1,
+        help="Dispatch threshold. DA LMPs can be negative, so this may be < 0.",
     )
     show_esa = st.sidebar.toggle("Show ESA Strike", value=True)
     esa_strike = st.sidebar.number_input(
-        "ESA Strike (E)  $/MWh", value=config.DEFAULTS["esa_strike"], step=1
+        "ESA Strike (E)  $/MWh",
+        value=config.DEFAULTS["esa_strike"],
+        min_value=0,
+        step=1,
+        help="Contracted client billing rate. Non-negative.",
     )
     lcoe_strike = st.sidebar.number_input(
-        "LCOE Strike  $/MWh", value=config.DEFAULTS["lcoe_strike"], step=1
+        "LCOE Strike  $/MWh",
+        value=config.DEFAULTS["lcoe_strike"],
+        min_value=0,
+        step=1,
+        help="Levelized cost of energy. Non-negative. Never plotted.",
     )
     prime_power = st.sidebar.number_input(
-        "Engine Prime Power  MW", value=config.DEFAULTS["prime_power"], min_value=0, step=1
+        "Engine Prime Power  MW",
+        value=config.DEFAULTS["prime_power"],
+        min_value=0,
+        step=1,
+        help="Nameplate capacity. Building Load = Prime Power × 75%.",
     )
     bl = building_load(prime_power)
     st.sidebar.metric("Building Load (75%)  MW", f"{bl:,.2f}")
+
+    if esa_strike < lcoe_strike:
+        st.sidebar.warning(
+            f"ESA Strike (${esa_strike}) is below LCOE (${lcoe_strike}) — "
+            f"negative spread of ${esa_strike - lcoe_strike}/MWh (a loss when "
+            "dispatching).",
+            icon="⚠️",
+        )
 
     return {
         "zone": zone,

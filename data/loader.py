@@ -22,16 +22,25 @@ def to_hourly_series(raw: pd.DataFrame, zone: str) -> pd.DataFrame:
     """Reduce raw feed rows to one average DA LMP per hour for ``zone``.
 
     Filters to ``zone``, then averages ``total_lmp_da`` across all pricing
-    nodes (every node type) for each ``datetime_beginning_ept``. Returns a
-    tidy DataFrame ``[hour_ending, avg_da_lmp]`` sorted chronologically, with
-    ``hour_ending`` numbered 1..N over the hours actually present (so partial
-    and DST 23-/25-hour days carry only their real hours).
+    nodes (every node type) for each hour. Returns a tidy DataFrame
+    ``[hour_ending, avg_da_lmp]`` sorted chronologically, with ``hour_ending``
+    numbered 1..N over the hours actually present.
+
+    Hours are keyed on ``datetime_beginning_utc`` when available so the
+    November fall-back day keeps its repeated 01:00 EPT as two distinct hours
+    (25-hour day); spring-forward (23-hour) and partial days carry only their
+    real hours. Falls back to ``datetime_beginning_ept`` if UTC is absent.
     """
     subset = raw[raw["zone"] == zone]
     if subset.empty:
         return pd.DataFrame(columns=HOURLY_COLUMNS)
 
-    hours = pd.to_datetime(subset["datetime_beginning_ept"])
+    hour_key = (
+        "datetime_beginning_utc"
+        if "datetime_beginning_utc" in subset.columns
+        else "datetime_beginning_ept"
+    )
+    hours = pd.to_datetime(subset[hour_key])
     hourly = (
         subset.assign(_hour=hours)
         .groupby("_hour", as_index=False)["total_lmp_da"]

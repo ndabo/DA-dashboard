@@ -56,3 +56,38 @@ def test_lcoe_is_never_plotted():
     )
     assert len(fig.layout.shapes) == 3
     assert 30 not in _line_ys(fig)
+
+
+def _dispatch_trace(fig):
+    """The overlay trace that highlights dispatch hours (> LMP strike)."""
+    for tr in fig.data:
+        if (tr.name or "").lower().startswith("dispatch"):
+            return tr
+    raise AssertionError("no dispatch overlay trace found")
+
+
+def test_dispatch_hours_highlighted_in_red():
+    # Only hours strictly above the strike are highlighted; others are gaps.
+    fig = build_lmp_figure(_series(), lmp_strike=40)  # 30 no, 50 yes, 70 yes
+    ov = _dispatch_trace(fig)
+    ys = list(ov.y)
+    assert ys[0] is None      # 30 <= 40: not a dispatch hour
+    assert ys[1] == 50.0      # 50 > 40
+    assert ys[2] == 70.0      # 70 > 40
+    assert "ef4444" in str(ov.line.color).lower()  # red
+
+
+def test_no_dispatch_overlay_when_nothing_clears_strike():
+    fig = build_lmp_figure(_series(), lmp_strike=100)  # nothing clears
+    ov = _dispatch_trace(fig)
+    assert all(v is None for v in ov.y)  # no red segments/points
+
+
+def test_dispatch_overlay_keeps_step_shape():
+    fig = build_lmp_figure(_series(), lmp_strike=40)
+    assert _dispatch_trace(fig).line.shape == "vh"
+
+
+def test_legend_is_shown_so_red_is_labeled():
+    fig = build_lmp_figure(_series(), lmp_strike=40)
+    assert fig.layout.showlegend is True

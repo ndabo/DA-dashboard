@@ -42,8 +42,10 @@ PJM_API_BASE = "https://api.pjm.com/api/v1"
 DA_HRL_LMPS_FEED = "da_hrl_lmps"
 API_ROW_LIMIT = 50000  # per-call row cap; page beyond this with startRow
 
-# Fields kept from the feed (plan.md §3).
+# Fields kept from the feed (plan.md §3). datetime_beginning_utc is the
+# unambiguous hour key for DST 25-hour (fall-back) days.
 DA_LMP_FIELDS = [
+    "datetime_beginning_utc",
     "datetime_beginning_ept",
     "pnode_id",
     "pnode_name",

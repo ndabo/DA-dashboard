@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import requests
 
 import config
 
@@ -41,18 +42,27 @@ def _get_with_retry(
     backoff: float,
     sleep: Callable[[float], None],
 ) -> dict:
-    """GET with exponential backoff on rate-limit / server errors."""
-    last_status = None
+    """GET with exponential backoff on network errors, rate limits, and 5xx."""
+    last_error = None
     for attempt in range(max_retries + 1):
-        resp = session.get(url, headers=headers, params=params, timeout=30)
+        try:
+            resp = session.get(url, headers=headers, params=params, timeout=30)
+        except requests.RequestException as exc:  # connection reset, timeout, DNS
+            last_error = f"network error: {exc}"
+            if attempt == max_retries:
+                break
+            sleep(backoff * (2 ** attempt))
+            continue
+
         if resp.status_code == 200:
             return resp.json()
-        last_status = resp.status_code
+        last_error = f"HTTP {resp.status_code}"
         if resp.status_code not in RETRYABLE_STATUS or attempt == max_retries:
             break
         sleep(backoff * (2 ** attempt))
+
     raise PJMAPIError(
-        f"Data Miner 2 request failed (HTTP {last_status}) after "
+        f"Data Miner 2 request failed ({last_error}) after "
         f"{max_retries + 1} attempt(s)."
     )
 
@@ -81,8 +91,6 @@ def fetch_da_hrl_lmps(
         )
 
     if session is None:  # pragma: no cover - real transport, exercised live
-        import requests
-
         session = requests.Session()
 
     url = f"{config.PJM_API_BASE}/{config.DA_HRL_LMPS_FEED}"

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import requests
 
 import config
 from data.pjm_client import PJMAPIError, fetch_da_hrl_lmps, load_from_csv
@@ -49,7 +50,10 @@ class _FakeSession:
 
     def get(self, url, headers=None, params=None, timeout=None):
         self.calls.append({"url": url, "headers": headers, "params": params})
-        return self._responses.pop(0)
+        item = self._responses.pop(0)
+        if isinstance(item, Exception):  # simulate a network failure
+            raise item
+        return item
 
 
 def _rows(n, start_id=0):
@@ -106,6 +110,31 @@ def test_fetch_retries_on_5xx_then_succeeds():
     )
     assert len(df) == 1
     assert len(slept) == 2  # two retries before success
+
+
+def test_fetch_retries_on_network_error_then_succeeds():
+    slept = []
+    sess = _FakeSession(
+        [
+            requests.ConnectionError("connection reset"),
+            _Resp(200, {"items": _rows(1), "totalRows": 1}),
+        ]
+    )
+    df = fetch_da_hrl_lmps(
+        "PSEG", date(2026, 7, 23), api_key="k", session=sess,
+        sleep=lambda s: slept.append(s), max_retries=3,
+    )
+    assert len(df) == 1
+    assert len(slept) == 1  # one backoff before success
+
+
+def test_fetch_raises_pjmapierror_after_network_errors_exhaust_retries():
+    sess = _FakeSession([requests.Timeout("timed out") for _ in range(5)])
+    with pytest.raises(PJMAPIError):
+        fetch_da_hrl_lmps(
+            "PSEG", date(2026, 7, 23), api_key="k", session=sess,
+            sleep=lambda s: None, max_retries=3,
+        )
 
 
 def test_fetch_raises_after_exhausting_retries():

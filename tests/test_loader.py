@@ -79,6 +79,33 @@ def test_missing_zone_returns_empty_frame_with_columns():
     assert len(out) == 0
 
 
+def test_dst_fall_back_keeps_repeated_hour_distinct_by_utc():
+    # Nov fall-back: 01:00 EPT occurs twice (25-hour day), distinguishable only
+    # by the UTC instant. Grouping by EPT alone would wrongly merge them.
+    raw = _raw(
+        [
+            {"datetime_beginning_utc": "2026-11-01 04:00", "datetime_beginning_ept": "2026-11-01 00:00", "zone": "AAA", "type": "LOAD", "total_lmp_da": 10.0},
+            {"datetime_beginning_utc": "2026-11-01 05:00", "datetime_beginning_ept": "2026-11-01 01:00", "zone": "AAA", "type": "LOAD", "total_lmp_da": 20.0},
+            {"datetime_beginning_utc": "2026-11-01 06:00", "datetime_beginning_ept": "2026-11-01 01:00", "zone": "AAA", "type": "LOAD", "total_lmp_da": 30.0},
+        ]
+    )
+    out = to_hourly_series(raw, "AAA")
+    assert out["hour_ending"].tolist() == [1, 2, 3]           # 3 distinct hours
+    assert out["avg_da_lmp"].tolist() == [10.0, 20.0, 30.0]   # NOT merged to [10, 25]
+
+
+def test_dst_spring_forward_counts_only_real_hours():
+    # Mar spring-forward: 02:00 EPT does not exist (23-hour day).
+    raw = _raw(
+        [
+            {"datetime_beginning_utc": "2026-03-08 06:00", "datetime_beginning_ept": "2026-03-08 01:00", "zone": "AAA", "type": "LOAD", "total_lmp_da": 5.0},
+            {"datetime_beginning_utc": "2026-03-08 07:00", "datetime_beginning_ept": "2026-03-08 03:00", "zone": "AAA", "type": "LOAD", "total_lmp_da": 6.0},
+        ]
+    )
+    out = to_hourly_series(raw, "AAA")
+    assert out["hour_ending"].tolist() == [1, 2]  # only the two real hours
+
+
 def test_get_hourly_lmps_from_csv_path():
     out = get_hourly_lmps(
         "PSEG", date(2026, 7, 23), csv_path=FIXTURES / "pseg_20260723_raw.csv"

@@ -9,9 +9,10 @@ from __future__ import annotations
 import pandas as pd
 import plotly.graph_objects as go
 
-_DA_COLOR = "#F97316"       # primary orange
-_LMP_COLOR = "#94A3B8"      # slate — dispatch threshold
-_ESA_COLOR = "#22C55E"      # green — contracted billing rate
+_DA_COLOR = "#F97316"        # primary orange — base DA LMP curve
+_DISPATCH_COLOR = "#EF4444"  # red — hours above the LMP strike (dispatch)
+_LMP_COLOR = "#94A3B8"       # slate — dispatch threshold
+_ESA_COLOR = "#22C55E"       # green — contracted billing rate
 _EXPOSURE_COLOR = "#EF4444"  # red — realized average when dispatching
 
 
@@ -36,6 +37,25 @@ def build_lmp_figure(
             fill=None,
             name="DA LMP",
             hovertemplate="HE %{x}: $%{y:.2f}/MWh<extra></extra>",
+        )
+    )
+
+    # Overlay dispatch hours (price strictly above the LMP strike) in red so
+    # the user can see at a glance which hours should dispatch. Non-dispatch
+    # hours are masked to None, breaking the red line into just those blocks.
+    dispatch_y = [
+        p if p > lmp_strike else None for p in hourly["avg_da_lmp"]
+    ]
+    fig.add_trace(
+        go.Scatter(
+            x=hourly["hour_ending"],
+            y=dispatch_y,
+            mode="lines+markers",
+            line={"shape": "vh", "color": _DISPATCH_COLOR, "width": 3},
+            marker={"color": _DISPATCH_COLOR, "size": 7},
+            connectgaps=False,
+            name="Dispatch hour (> LMP Strike)",
+            hovertemplate="HE %{x}: $%{y:.2f}/MWh — dispatch<extra></extra>",
         )
     )
 
@@ -69,7 +89,8 @@ def build_lmp_figure(
         yaxis_title="$/MWh",
         margin={"l": 10, "r": 10, "t": 40 if title else 20, "b": 10},
         height=420,
-        showlegend=False,
+        showlegend=True,  # so the red "Dispatch hour" series is labeled
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "x": 0},
         hovermode="x unified",
     )
     fig.update_xaxes(dtick=1)
