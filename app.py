@@ -14,9 +14,17 @@ import pandas as pd
 import streamlit as st
 
 import config
-from core.metrics import building_load
+from core.metrics import building_load, compute
 from data.loader import get_hourly_lmps, to_hourly_series
 from data.pjm_client import PJMAPIError, load_from_csv
+
+
+def _money(x: float) -> str:
+    return f"${x:,.0f}"
+
+
+def _rate(x: float | None) -> str:
+    return "—" if x is None else f"${x:,.2f}/MWh"
 
 st.set_page_config(page_title="DA Dashboard", page_icon="⚡", layout="wide")
 
@@ -108,6 +116,38 @@ def render_series(inp: dict) -> None:
     with st.expander("Hourly series"):
         st.dataframe(series, hide_index=True, width="stretch")
 
+    render_metrics(inp, series)
+
+
+def render_metrics(inp: dict, series: pd.DataFrame) -> None:
+    """Compute and display the Phase 3 figures (plan.md §5-6)."""
+    r = compute(
+        series["avg_da_lmp"].tolist(),
+        inp["lmp_strike"],
+        inp["esa_strike"],
+        inp["lcoe_strike"],
+        inp["prime_power"],
+    )
+
+    if r.hours == 0:
+        st.info(
+            f"No hour clears the LMP Strike of ${inp['lmp_strike']}/MWh — "
+            "zero dispatch hours, so all dollar figures are $0.",
+            icon="ℹ️",
+        )
+
+    cols = st.columns(3)
+    cols[0].metric("Revenue", _money(r.revenue))
+    cols[1].metric("Cost", _money(r.cost))
+    cols[2].metric("Profit", _money(r.profit))
+
+    st.caption(
+        f"Hours dispatched: **{r.hours}**  ·  "
+        f"Exposure: **{_rate(r.exposure)}**  ·  "
+        f"Savings: **{_rate(r.savings)}**  ·  "
+        f"Spread: **{_rate(r.spread)}**"
+    )
+
 
 def main() -> None:
     st.title("⚡ DA Dashboard")
@@ -117,12 +157,6 @@ def main() -> None:
 
     st.subheader("Day-Ahead LMP")
     render_series(inputs)
-
-    cols = st.columns(3)
-    cols[0].metric("Revenue", "—")
-    cols[1].metric("Cost", "—")
-    cols[2].metric("Profit", "—")
-    st.caption("Metrics compute in Phase 3.")
 
 
 if __name__ == "__main__":

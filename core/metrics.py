@@ -42,4 +42,31 @@ def compute(
     Dispatch set D = { i : P_i > L }; see plan.md §5 for every formula and
     the Hours == 0 / partial-day / DST edge cases.
     """
-    raise NotImplementedError("Phase 3: implement dispatch + exposure + dollars.")
+    bl = building_load(prime_power)
+    spread = esa_strike - lcoe_strike  # $/MWh rate, defined regardless of hours
+
+    dispatched = [p for p in da_lmps if p > lmp_strike]
+    hours = len(dispatched)
+
+    if hours == 0:
+        # No hour above strike: exposure/savings undefined; dollars are 0.
+        return Results(
+            hours=0,
+            exposure=None,
+            savings=None,
+            revenue=0.0,
+            cost=0.0,
+            spread=spread,
+            profit=0.0,
+        )
+
+    exposure = sum(dispatched) / hours  # $/MWh
+    return Results(
+        hours=hours,
+        exposure=exposure,
+        savings=exposure - lmp_strike,          # $/MWh rate
+        revenue=esa_strike * hours * bl,        # $
+        cost=lcoe_strike * hours * bl,          # $
+        spread=spread,                          # $/MWh
+        profit=spread * hours * bl,             # $
+    )
