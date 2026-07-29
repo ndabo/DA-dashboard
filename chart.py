@@ -14,6 +14,7 @@ _DISPATCH_COLOR = "#EF4444"  # red — hours above the LMP strike (dispatch)
 _LMP_COLOR = "#94A3B8"       # slate — dispatch threshold
 _ESA_COLOR = "#22C55E"       # green — contracted billing rate
 _EXPOSURE_COLOR = "#EF4444"  # red — realized average when dispatching
+_LCOE_COLOR = "#A855F7"      # purple — levelized cost of energy
 
 
 def build_lmp_figure(
@@ -22,8 +23,9 @@ def build_lmp_figure(
     *,
     esa_strike: float | None = None,
     show_esa: bool = False,
+    show_lcoe: bool = False,
     exposure: float | None = None,
-    lcoe_strike: float | None = None,  # accepted for a uniform call site; never drawn
+    lcoe_strike: float | None = None,  # drawn only when show_lcoe is True
     title: str | None = None,
 ) -> go.Figure:
     """Build the DA LMP step figure with conditional dashed reference lines."""
@@ -58,7 +60,7 @@ def build_lmp_figure(
             hovertemplate="HE %{x}: $%{y:.2f}/MWh — dispatch<extra></extra>",
         )
     )
-
+    
     fig.add_hline(
         y=lmp_strike,
         line_dash="dash",
@@ -80,6 +82,14 @@ def build_lmp_figure(
             line_dash="dash",
             line_color=_EXPOSURE_COLOR,
             annotation_text=f"Exposure ${exposure:.2f}",
+            annotation_position="bottom left",
+        )
+    if show_lcoe and lcoe_strike is not None:
+        fig.add_hline(
+            y=lcoe_strike,
+            line_dash="dash",
+            line_color=_LCOE_COLOR,
+            annotation_text=f"LCOE Strike ${lcoe_strike:g}",
             annotation_position="bottom left",
         )
 

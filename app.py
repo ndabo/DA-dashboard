@@ -70,12 +70,13 @@ def sidebar_inputs() -> dict:
         step=1,
         help="Contracted client billing rate. Non-negative.",
     )
+    show_lcoe = st.sidebar.toggle("Show LCOE Strike", value=True)
     lcoe_strike = st.sidebar.number_input(
         "LCOE Strike  $/MWh",
         value=config.DEFAULTS["lcoe_strike"],
         min_value=0,
         step=1,
-        help="Levelized cost of energy. Non-negative. Never plotted.",
+        help="Levelized cost of energy. Non-negative.",
     )
     prime_power = st.sidebar.number_input(
         "Engine Prime Power  MW",
@@ -104,6 +105,7 @@ def sidebar_inputs() -> dict:
         "esa_strike": esa_strike,
         "show_esa": show_esa,
         "lcoe_strike": lcoe_strike,
+        "show_lcoe": show_lcoe,
         "prime_power": prime_power,
         "building_load": bl,
     }
@@ -150,8 +152,9 @@ def render_series(inp: dict) -> None:
         inp["lmp_strike"],
         esa_strike=inp["esa_strike"],
         show_esa=inp["show_esa"],
-        exposure=r.exposure,          # dashed line drawn only when Hours > 0
-        lcoe_strike=inp["lcoe_strike"],  # never plotted
+        show_lcoe=inp["show_lcoe"],
+        exposure=r.exposure,             # dashed line drawn only when Hours > 0
+        lcoe_strike=inp["lcoe_strike"],  # drawn only when Show LCOE Strike is on
     )
     st.plotly_chart(fig, width="stretch")
 
@@ -170,17 +173,16 @@ def render_metrics(inp: dict, r: Results) -> None:
             icon="ℹ️",
         )
 
-    cols = st.columns(3)
-    cols[0].metric("Revenue", _money(r.revenue))
-    cols[1].metric("Cost", _money(r.cost))
-    cols[2].metric("Profit", _money(r.profit))
+    money_cols = st.columns(3)
+    money_cols[0].metric("Revenue", _money(r.revenue), border=True)
+    money_cols[1].metric("Cost", _money(r.cost), border=True)
+    money_cols[2].metric("Profit", _money(r.profit), border=True)
 
-    st.caption(
-        f"Hours dispatched: **{r.hours}**  ·  "
-        f"Exposure: **{_rate(r.exposure)}**  ·  "
-        f"Savings: **{_rate(r.savings)}**  ·  "
-        f"Spread: **{_rate(r.spread)}**"
-    )
+    rate_cols = st.columns(4)
+    rate_cols[0].metric("Hours dispatched", str(r.hours), border=True)
+    rate_cols[1].metric("Exposure", _rate(r.exposure), border=True)
+    rate_cols[2].metric("Customer Savings", _rate(r.savings), border=True)
+    rate_cols[3].metric("GBD Power Spread", _rate(r.spread), border=True)
 
 
 def main() -> None:

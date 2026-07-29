@@ -48,14 +48,28 @@ def test_exposure_line_only_when_defined():
     assert _line_ys(without) == [40]  # only the LMP strike line
 
 
-def test_lcoe_is_never_plotted():
-    # Even with everything else on, only LMP + ESA + Exposure = 3 lines.
+def test_lcoe_not_plotted_by_default():
+    # LCOE is off unless its toggle is on; LMP + ESA + Exposure = 3 lines.
     fig = build_lmp_figure(
         _series(), lmp_strike=40, esa_strike=60, exposure=55.0, show_esa=True,
-        lcoe_strike=30,  # accepted but must NOT appear on the chart
+        lcoe_strike=30,  # provided but toggle off -> not drawn
     )
     assert len(fig.layout.shapes) == 3
     assert 30 not in _line_ys(fig)
+
+
+def test_lcoe_plotted_when_toggled_on():
+    fig = build_lmp_figure(_series(), lmp_strike=40, lcoe_strike=30, show_lcoe=True)
+    assert 30 in _line_ys(fig)
+
+
+def test_all_four_reference_lines_when_everything_on():
+    fig = build_lmp_figure(
+        _series(), lmp_strike=40, esa_strike=60, exposure=55.0, show_esa=True,
+        lcoe_strike=30, show_lcoe=True,
+    )
+    assert len(fig.layout.shapes) == 4
+    assert set(_line_ys(fig)) == {40, 60, 55.0, 30}
 
 
 def _dispatch_trace(fig):
