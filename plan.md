@@ -156,3 +156,38 @@ Let `P_i` = DA LMP for hour i; `L` = LMP Strike; `E` = ESA Strike; `BL` = Buildi
 ## 9. Rough effort estimate
 
 Solo build, Streamlit-familiar: Phase 0–1 ≈ 1 day (API paging/zone-filter verification is the unknown), Phase 2 ≈ half day, Phase 3 ≈ half day (now simpler — no optimizer), Phase 4 ≈ half day, Phase 5 ≈ half day. **~3 focused days to a solid v1.** The largest schedule risk is Data Miner filter/paging behavior — validate it first. v2 constraints are a separate ~1–1.5 day effort.
+
+10. v2 — Dispatch Optimizer tab
+
+Delivery: a second Streamlit tab (st.tabs) added on top of v1. Tab 1 = the existing v1 dashboard, unchanged. Tab 2 = this optimizer. Shared inputs (zone, LMP Strike, ESA Strike, LCOE Strike, Prime Power) are reused; Building Load stays Prime Power × 75%, constant.
+
+What it adds over v1: v1 counts every hour above the strike. v2 applies real operating limits and reports the schedule you can actually run and the profit net of startup cost — plus which eligible hours were skipped and why.
+
+Honest caveat baked into the design: with ESA and load as single values, every eligible hour carries the same margin (ESA − LCOE) × Building Load. So selection reduces to "maximize feasible run-hours within the fuel cap while clearing startup cost" — the LMP curve sets eligibility only, not which hours are more valuable. The optimizer is intentionally simple; its worth is feasibility + net-of-startup reporting, not price-shape optimization. (If ESA or load ever become hourly series, this tab's selection logic becomes a genuine per-hour optimization with no UI change.)
+
+New inputs (Tab 2)
+Field	Type	Unit	Role
+Dispatch mode	toggle	—	Single window (one contiguous run) or Multi-window (multiple runs allowed).
+Min run hours	integer	h	A run shorter than this can't be dispatched.
+Max run hours	integer	h	Caps the length of any single run.
+Startup cost	number	$/start	Fixed cost per engine start; subtracted from profit.
+Fuel cap	number	MWh/day	Max total dispatched energy per day.
+Logic
+
+Let m = (ESA − LCOE) × BL be the constant $/hour margin; BL = Building Load.
+
+Reuse v1's loader → hourly avg DA LMP series.
+Eligible hours: LMP > LMP Strike. Group into maximal contiguous runs.
+Per-run feasibility: drop runs shorter than Min run hours; cap each run's length at Max run hours.
+Fuel cap → hour cap: H_max = floor(Fuel cap / BL) total dispatched hours.
+Selection:
+Single window: pick the run maximizing m × min(len, Max run, H_max) − Startup, requiring len ≥ Min run and net > 0. Tie-break earliest.
+Multi-window: choose a set of feasible runs to maximize m × (total hours ≤ H_max) − starts × Startup, dropping any run that can't cover its own startup. Greedy-by-length / small DP over ≤24 hours.
+Net profit: m × TotalDispatchedHours − Starts × Startup.
+Outputs (Tab 2)
+Same DA LMP step chart, plus an on/off strip beneath it marking dispatched hours (respects the spec's "no shaded fill regions" rule — markers/strip, not shading).
+Metric cards: Net Profit (after startup), Gross Profit, Dispatched Hours, Number of Starts, Fuel Used vs. Cap.
+Skipped-hours callout: eligible hours not run, with reason (below Min run / fuel exhausted / didn't clear startup).
+Test fixtures
+
+Longest-run pick (single mode); two-peak day (multi takes both if fuel allows, drops the smaller when fuel-limited); fuel cap shorter than the longest run (truncates); run shorter than Min run (no dispatch); lone spike that can't clear startup (skipped).
