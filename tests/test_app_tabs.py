@@ -1,0 +1,29 @@
+"""Smoke tests: both tabs render and the app is gated + tabbed.
+
+Hermetic: we pre-seed the Source radio to "CSV export" (via its session_state
+key) so no live PJM fetch happens during the test.
+"""
+from __future__ import annotations
+
+from streamlit.testing.v1 import AppTest
+
+
+def _run():
+    at = AppTest.from_file("app.py")
+    at.secrets["APP_PASSWORD"] = "pw"
+    at.session_state["source"] = "CSV export"  # no live fetch (no upload -> no data)
+    at.run(timeout=15)
+    at.text_input[0].set_value("pw").run(timeout=15)  # unlock the gate
+    return at
+
+
+def test_app_renders_both_tab_bodies():
+    at = _run()
+    subs = [s.value for s in at.subheader]
+    assert "Day-Ahead LMP" in subs        # Tab 1 body
+    assert "Dispatch optimizer" in subs   # Tab 2 body
+
+
+def test_app_unlocks_without_exception():
+    at = _run()
+    assert not at.exception

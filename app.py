@@ -49,7 +49,9 @@ def sidebar_inputs() -> dict:
         index=config.PJM_ZONES.index(config.DEFAULT_ZONE),
     )
     day = st.sidebar.date_input("Delivery date", value=date(2026, 7, 23))
-    source = st.sidebar.radio("Source", ["Live PJM API", "CSV export"], horizontal=True)
+    source = st.sidebar.radio(
+        "Source", ["Live PJM API", "CSV export"], horizontal=True, key="source"
+    )
     csv_bytes = None
     if source == "CSV export":
         up = st.sidebar.file_uploader("Data Miner da_hrl_lmps CSV", type="csv")
@@ -111,31 +113,39 @@ def sidebar_inputs() -> dict:
     }
 
 
-def render_series(inp: dict) -> None:
-    """Load and display the hourly series, handling empty/error states."""
+def load_series_or_message(inp: dict):
+    """Load the hourly series for the shared inputs, or render a message and
+    return None. Shared by both tabs so their empty/error handling is identical.
+    """
     if inp["source"] == "CSV export" and inp["csv_bytes"] is None:
         st.info("Upload a Data Miner da_hrl_lmps CSV export to load prices.", icon="📄")
-        return
+        return None
     if inp["source"] == "Live PJM API" and not config.get_api_key():
         st.warning(
             "No PJM API key found. Set PJM_API_KEY in .env or "
             ".streamlit/secrets.toml, or switch Source to CSV export.",
             icon="⚠️",
         )
-        return
-
+        return None
     try:
         series = load_series(inp["zone"], inp["day"], inp["csv_bytes"])
     except PJMAPIError as e:
         st.error(str(e), icon="🛑")
-        return
-
+        return None
     if series.empty:
         st.info(
             f"No Day-Ahead prices for {inp['zone']} on {inp['day']:%Y-%m-%d}. "
             "DA prices publish ~13:30 ET the day before delivery.",
             icon="🕓",
         )
+        return None
+    return series
+
+
+def render_series(inp: dict) -> None:
+    """Load and display the hourly series, handling empty/error states."""
+    series = load_series_or_message(inp)
+    if series is None:
         return
 
     r = compute(
@@ -188,13 +198,21 @@ def render_metrics(inp: dict, r: Results) -> None:
 def main() -> None:
     auth.require_password()  # gate the whole app behind the shared password
 
-    st.title("⚡ DA Dashboard")
+    st.title("DA Dashboard")
     st.caption("PJM Day-Ahead LMP exposure, savings, and profit vs. ESA contract")
 
     inputs = sidebar_inputs()
 
-    st.subheader("Day-Ahead LMP")
-    render_series(inputs)
+    tab_dashboard, tab_optimizer = st.tabs(["Dashboard", "Dispatch optimizer"])
+    with tab_dashboard:
+        st.subheader("Day-Ahead LMP")
+        render_series(inputs)
+    with tab_optimizer:
+        render_optimizer(inputs)
+
+
+def render_optimizer(inp: dict) -> None:
+    st.subheader("Dispatch optimizer")  # implemented in Task 8
 
 
 if __name__ == "__main__":
