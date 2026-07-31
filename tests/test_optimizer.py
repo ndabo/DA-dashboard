@@ -146,3 +146,14 @@ def test_multi_net_equals_gross_minus_starts_times_startup():
     lmps = [10, 50, 60, 10, 55, 65, 10]
     r = _opt(lmps, mode="multi", startup_cost=50.0)
     assert r.net_profit == r.gross_profit - r.starts * 50.0
+
+
+# --- Task 5: fuel-cap truncation within a run -------------------------------
+def test_multi_truncates_a_single_run_to_the_fuel_budget():
+    # one run len 5 (hours 1-5); BL 7.5; fuel_cap 30 -> H_max 4. Dispatch 4, leftover 1h fuel-exhausted.
+    lmps = [10, 50, 55, 60, 65, 70, 10]
+    r = _opt(lmps, mode="multi", fuel_cap=30.0, startup_cost=0.0)
+    assert r.dispatched_hours == 4
+    assert r.runs == [Run(1, 4)]
+    assert (Run(5, 5), FUEL_EXHAUSTED) in r.skipped
+    assert r.fuel_used == 4 * 7.5
