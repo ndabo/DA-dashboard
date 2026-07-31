@@ -58,3 +58,51 @@ def test_no_eligible_hours_dispatches_nothing():
     assert r.dispatched_hours == 0
     assert r.skipped == []  # no eligible runs to report
     assert r.margin_per_hour == (60 - 30) * 7.5
+
+
+# --- Task 3: single-window selection ----------------------------------------
+from core.optimizer import CAPPED_MAX_RUN, BELOW_MIN_RUN, NOT_SELECTED_SINGLE  # noqa: E402
+
+
+def test_single_picks_the_more_profitable_run():
+    # strike 40: run A = hours 1-2 (len 2), run B = hours 4-7 (len 4). Single picks B.
+    lmps = [10, 50, 60, 10, 55, 65, 62, 58, 10]
+    r = _opt(lmps, mode="single", startup_cost=0.0)
+    assert r.starts == 1
+    assert r.dispatched_hours == 4
+    assert r.runs == [Run(4, 7)]
+    assert r.dispatched_mask == [False, False, False, False, True, True, True, True, False]
+    assert (Run(1, 2), NOT_SELECTED_SINGLE) in r.skipped
+
+
+def test_single_caps_run_at_max_run_and_reports_leftover():
+    lmps = [10, 50, 55, 60, 65, 70]  # one run hours 1-5 (len 5)
+    r = _opt(lmps, mode="single", max_run=3, startup_cost=0.0)
+    assert r.dispatched_hours == 3
+    assert r.runs == [Run(1, 3)]
+    assert (Run(4, 5), CAPPED_MAX_RUN) in r.skipped
+
+
+def test_single_run_shorter_than_min_run_is_skipped():
+    lmps = [10, 50, 60, 10]  # one run len 2
+    r = _opt(lmps, mode="single", min_run=3)
+    assert r.dispatched_hours == 0
+    assert (Run(1, 2), BELOW_MIN_RUN) in r.skipped
+
+
+def test_single_spike_that_cannot_clear_startup_is_skipped():
+    # one 1-hour run, m = (60-30)*7.5 = 225; startup 1000 > 225 -> net negative -> skip
+    lmps = [10, 50, 10]
+    r = _opt(lmps, mode="single", startup_cost=1000.0)
+    assert r.dispatched_hours == 0
+    assert r.net_profit == 0.0
+
+
+def test_single_accounting_and_fuel():
+    lmps = [10, 50, 60, 62, 10]  # run hours 1-3 (len 3)
+    r = _opt(lmps, mode="single", startup_cost=100.0)
+    m = (60 - 30) * 7.5  # 225 per hour
+    assert r.gross_profit == m * 3
+    assert r.net_profit == m * 3 - 100.0
+    assert r.fuel_used == 3 * 7.5
+    assert r.fuel_used <= r.fuel_cap

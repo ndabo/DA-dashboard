@@ -118,7 +118,18 @@ def optimize(
 
 
 def _select_single(usable, candidates, m, min_run, startup, h_max):
-    return []  # implemented in Task 3
+    """Pick the single candidate run with the highest positive net."""
+    best_i, best_net = None, 0.0
+    for i in candidates:
+        hours = min(usable[i], h_max)
+        if hours < min_run:
+            continue  # fuel budget can't cover this run's min run
+        net = m * hours - startup
+        if net > best_net:  # strict -> earliest wins ties (candidates are time-ordered)
+            best_net, best_i = net, i
+    if best_i is None:
+        return []
+    return [(best_i, min(usable[best_i], h_max))]
 
 
 def _select_multi(usable, candidates, m, min_run, startup, h_max):
@@ -126,4 +137,41 @@ def _select_multi(usable, candidates, m, min_run, startup, h_max):
 
 
 def _assemble(n, runs, usable, dispatch, m, bl, fuel_cap, mode, min_run, h_max, startup):
-    raise NotImplementedError  # implemented in Task 3
+    hours_by_i = dict(dispatch)
+    mask = [False] * n
+    selected: list[Run] = []
+    for i, h in dispatch:
+        r = runs[i]
+        for j in range(r.start, r.start + h):
+            mask[j] = True
+        selected.append(Run(r.start, r.start + h - 1))
+
+    dispatched_hours = sum(h for _, h in dispatch)
+    starts = len(dispatch)
+    gross = m * dispatched_hours
+    net = gross - starts * startup
+    fuel_used = dispatched_hours * bl
+    fuel_full = dispatched_hours >= h_max
+
+    skipped: list[tuple[Run, str]] = []
+    for i, r in enumerate(runs):
+        h = hours_by_i.get(i, 0)
+        if h == 0:
+            if r.length < min_run:
+                skipped.append((r, BELOW_MIN_RUN))
+            elif mode == "single":
+                skipped.append((r, NOT_SELECTED_SINGLE))
+            elif fuel_full:
+                skipped.append((r, FUEL_EXHAUSTED))
+            else:
+                skipped.append((r, NO_CLEAR_STARTUP))
+        elif h < r.length:
+            leftover = Run(r.start + h, r.end)
+            reason = CAPPED_MAX_RUN if h == usable[i] else FUEL_EXHAUSTED
+            skipped.append((leftover, reason))
+
+    return OptimizerResult(
+        net_profit=net, gross_profit=gross, dispatched_hours=dispatched_hours,
+        starts=starts, fuel_used=fuel_used, fuel_cap=fuel_cap, margin_per_hour=m,
+        dispatched_mask=mask, runs=selected, skipped=skipped,
+    )
