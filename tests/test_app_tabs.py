@@ -27,3 +27,13 @@ def test_app_renders_both_tab_bodies():
 def test_app_unlocks_without_exception():
     at = _run()
     assert not at.exception
+
+
+def test_optimizer_tab_shows_its_inputs():
+    # The optimizer input widgets render before the data load, so this is
+    # hermetic (no data needed). Proves render_optimizer's body executed.
+    at = _run()
+    labels = [n.label for n in at.number_input]
+    assert "Fuel cap (MWh/day)" in labels
+    assert "Min run (h)" in labels
+    assert not at.exception

@@ -15,8 +15,9 @@ import streamlit as st
 
 import auth
 import config
-from chart import build_lmp_figure
+from chart import add_dispatch_strip, build_lmp_figure
 from core.metrics import Results, building_load, compute
+from core.optimizer import optimize
 from data.loader import get_hourly_lmps, to_hourly_series
 from data.pjm_client import PJMAPIError, load_from_csv
 
@@ -212,7 +213,69 @@ def main() -> None:
 
 
 def render_optimizer(inp: dict) -> None:
-    st.subheader("Dispatch optimizer")  # implemented in Task 8
+    """Tab 2: apply operating limits and show the optimized dispatch schedule."""
+    st.subheader("Dispatch optimizer")
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+    mode_label = c1.segmented_control(
+        "Dispatch mode", ["Single window", "Multi-window"], default="Multi-window"
+    )
+    min_run = c2.number_input("Min run (h)", min_value=1, value=1, step=1)
+    max_run = c3.number_input("Max run (h)", min_value=1, value=24, step=1)
+    startup_cost = c4.number_input("Startup cost ($/start)", min_value=0, value=0, step=50)
+    fuel_cap = c5.number_input("Fuel cap (MWh/day)", min_value=0, value=1000, step=10)
+
+    if max_run < min_run:
+        st.warning("Max run must be ≥ Min run; clamping Max run up to Min run.", icon="⚠️")
+        max_run = min_run
+
+    series = load_series_or_message(inp)
+    if series is None:
+        return
+
+    mode = "single" if mode_label == "Single window" else "multi"
+    r = optimize(
+        series["avg_da_lmp"].tolist(),
+        lmp_strike=inp["lmp_strike"],
+        esa=inp["esa_strike"],
+        lcoe=inp["lcoe_strike"],
+        prime_power=inp["prime_power"],
+        mode=mode,
+        min_run=int(min_run),
+        max_run=int(max_run),
+        startup_cost=float(startup_cost),
+        fuel_cap=float(fuel_cap),
+    )
+
+    fig = build_lmp_figure(
+        series,
+        inp["lmp_strike"],
+        esa_strike=inp["esa_strike"],
+        show_esa=inp["show_esa"],
+        show_lcoe=inp["show_lcoe"],
+        lcoe_strike=inp["lcoe_strike"],
+    )
+    add_dispatch_strip(fig, r.dispatched_mask)
+    st.plotly_chart(fig, width="stretch")
+
+    cards = st.columns(5)
+    cards[0].metric("Net Profit", _money(r.net_profit), border=True)
+    cards[1].metric("Gross Profit", _money(r.gross_profit), border=True)
+    cards[2].metric("Dispatched Hours", str(r.dispatched_hours), border=True)
+    cards[3].metric("Starts", str(r.starts), border=True)
+    cards[4].metric("Fuel Used vs Cap", f"{r.fuel_used:g} / {r.fuel_cap:g} MWh", border=True)
+
+    if r.dispatched_hours == 0:
+        st.info(
+            "Nothing dispatched — check that ESA > LCOE, there are hours above "
+            "the LMP strike, and the fuel cap covers at least one run.",
+            icon="ℹ️",
+        )
+
+    if r.skipped:
+        with st.expander(f"Skipped hours ({len(r.skipped)})"):
+            for run, reason in r.skipped:
+                st.write(f"HE {run.start + 1}–{run.end + 1}: {reason}")
 
 
 if __name__ == "__main__":
