@@ -106,3 +106,43 @@ def test_single_accounting_and_fuel():
     assert r.net_profit == m * 3 - 100.0
     assert r.fuel_used == 3 * 7.5
     assert r.fuel_used <= r.fuel_cap
+
+
+# --- Task 4: multi-window selection -----------------------------------------
+from core.optimizer import FUEL_EXHAUSTED, NO_CLEAR_STARTUP  # noqa: E402
+
+
+def test_multi_takes_both_peaks_when_fuel_allows():
+    # two runs: hours 1-2 and 5-7. Plenty of fuel, zero startup.
+    lmps = [10, 50, 60, 10, 10, 55, 65, 62, 10]
+    r = _opt(lmps, mode="multi", startup_cost=0.0)
+    assert r.starts == 2
+    assert r.dispatched_hours == 5
+    assert sorted(r.runs, key=lambda x: x.start) == [Run(1, 2), Run(5, 7)]
+
+
+def test_multi_drops_smaller_peak_when_fuel_limited():
+    # BL = 7.5; fuel_cap 30 -> H_max = floor(30/7.5) = 4 hours total.
+    # Runs len 2 (hours 1-2) and len 4 (hours 5-8). Best: take the 4-run (4h, 1 start).
+    lmps = [10, 50, 60, 10, 10, 55, 65, 62, 58, 10]
+    r = _opt(lmps, mode="multi", startup_cost=100.0, fuel_cap=30.0)
+    assert r.dispatched_hours == 4
+    assert r.starts == 1
+    assert r.runs == [Run(5, 8)]
+    assert (Run(1, 2), FUEL_EXHAUSTED) in r.skipped
+
+
+def test_multi_excludes_run_that_cannot_clear_startup():
+    # big run (len 4, hours 1-4) worth m*4, and a 1-hour spike (hour 6).
+    lmps = [10, 55, 60, 62, 58, 10, 50, 10]
+    r = _opt(lmps, mode="multi", startup_cost=500.0)
+    # big run net = 225*4 - 500 = 400 (>0). Adding spike: +225 - 500 = -275 -> excluded.
+    assert r.runs == [Run(1, 4)]
+    assert r.starts == 1
+    assert (Run(6, 6), NO_CLEAR_STARTUP) in r.skipped
+
+
+def test_multi_net_equals_gross_minus_starts_times_startup():
+    lmps = [10, 50, 60, 10, 55, 65, 10]
+    r = _opt(lmps, mode="multi", startup_cost=50.0)
+    assert r.net_profit == r.gross_profit - r.starts * 50.0

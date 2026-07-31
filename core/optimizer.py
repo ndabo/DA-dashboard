@@ -133,7 +133,34 @@ def _select_single(usable, candidates, m, min_run, startup, h_max):
 
 
 def _select_multi(usable, candidates, m, min_run, startup, h_max):
-    return []  # implemented in Task 4
+    """Exhaustive: the subset of candidate runs with the highest net profit."""
+    best_net, best_subset = 0.0, ()  # empty subset -> net 0 baseline
+    for k in range(1, len(candidates) + 1):
+        for subset in combinations(candidates, k):  # k asc, lexicographic -> fewest starts, earliest wins ties
+            if min_run * k > h_max:
+                continue  # cannot give every run its min run within the fuel budget
+            dispatched = min(sum(usable[i] for i in subset), h_max)
+            net = m * dispatched - k * startup
+            if net > best_net:
+                best_net, best_subset = net, subset
+    if not best_subset:
+        return []
+    return _allocate(best_subset, usable, h_max, min_run)
+
+
+def _allocate(subset, usable, h_max, min_run):
+    """Give each run its min run, then top up earliest-first up to usable."""
+    subset = sorted(subset)
+    total = min(sum(usable[i] for i in subset), h_max)
+    hours = {i: min_run for i in subset}
+    remaining = total - min_run * len(subset)
+    for i in subset:
+        add = min(usable[i] - min_run, remaining)
+        hours[i] += add
+        remaining -= add
+        if remaining <= 0:
+            break
+    return [(i, hours[i]) for i in subset]
 
 
 def _assemble(n, runs, usable, dispatch, m, bl, fuel_cap, mode, min_run, h_max, startup):
