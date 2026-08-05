@@ -105,3 +105,35 @@ def build_lmp_figure(
     )
     fig.update_xaxes(dtick=1)
     return fig
+
+
+def add_dispatch_strip(fig: go.Figure, dispatched_mask: list[bool]) -> go.Figure:
+    """Overlay an on/off strip beneath the chart marking dispatched hours.
+
+    Hours are 1-based (hour_ending), matching build_lmp_figure's x-axis. The
+    strip lives in its own band under the price plot (no shaded fill regions).
+    """
+    on = [h for h, d in enumerate(dispatched_mask, start=1) if d]
+    fig.add_trace(
+        go.Scatter(
+            x=on,
+            y=[0] * len(on),
+            mode="markers",
+            marker={"symbol": "square", "size": 14, "color": _DISPATCH_COLOR},
+            name="Dispatched",
+            yaxis="y2",
+            hovertemplate="HE %{x}: dispatched<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        yaxis={"domain": [0.16, 1.0]},
+        yaxis2={
+            "domain": [0.0, 0.08],
+            "range": [-1, 1],
+            "fixedrange": True,
+            "showticklabels": False,
+            "showgrid": False,
+            "zeroline": False,
+        },
+    )
+    return fig
