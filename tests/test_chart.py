@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from chart import build_lmp_figure
+from chart import add_dispatch_strip, build_lmp_figure
 
 
 def _series() -> pd.DataFrame:
@@ -105,3 +105,24 @@ def test_dispatch_overlay_keeps_step_shape():
 def test_legend_is_shown_so_red_is_labeled():
     fig = build_lmp_figure(_series(), lmp_strike=40)
     assert fig.layout.showlegend is True
+
+
+def _strip_trace(fig):
+    for tr in fig.data:
+        if (tr.name or "") == "Dispatched":
+            return tr
+    raise AssertionError("no dispatch strip trace found")
+
+
+def test_dispatch_strip_marks_only_dispatched_hours():
+    fig = build_lmp_figure(_series(), lmp_strike=40)  # _series() = HE 1,2,3
+    add_dispatch_strip(fig, [False, True, True])
+    strip = _strip_trace(fig)
+    assert list(strip.x) == [2, 3]  # hour_ending values that are dispatched
+    assert "ef4444" in str(strip.marker.color).lower()  # red
+
+
+def test_dispatch_strip_empty_when_nothing_dispatched():
+    fig = build_lmp_figure(_series(), lmp_strike=40)
+    add_dispatch_strip(fig, [False, False, False])
+    assert list(_strip_trace(fig).x) == []
