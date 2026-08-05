@@ -41,15 +41,3 @@ def test_optimizer_tab_shows_its_inputs():
     assert "Fuel cap (MWh/day)" in labels
     assert "Min run (h)" in labels
     assert not at.exception
-
-
-def test_optimizer_tab_has_a_run_button():
-    at = _run()
-    assert any("Run optimizer" in (b.label or "") for b in at.button)
-
-
-def test_optimizer_does_not_compute_until_run_clicked():
-    # Before clicking Run, no optimizer metric cards are rendered.
-    at = _run()
-    labels = [m.label for m in at.metric]
-    assert "Net Profit" not in labels

@@ -217,8 +217,8 @@ def render_optimizer(inp: dict) -> None:
     st.subheader("Dispatch optimizer")
 
     c1, c2, c3, c4, c5 = st.columns(5)
-    mode_label = c1.segmented_control(
-        "Dispatch mode", ["Single window", "Multi-window"], default="Multi-window"
+    mode_label = c1.radio(
+        "Dispatch mode", ["Single window", "Multi-window"], index=1
     )
     min_run = c2.number_input("Min run (h)", min_value=1, value=1, step=1)
     max_run = c3.number_input("Max run (h)", min_value=1, value=24, step=1)
@@ -229,49 +229,31 @@ def render_optimizer(inp: dict) -> None:
         st.warning("Max run must be ≥ Min run; clamping Max run up to Min run.", icon="⚠️")
         max_run = min_run
 
-    # Only run the optimizer when the button is clicked; persist the last result
-    # in session state so it survives unrelated reruns.
-    if st.button("Run optimizer", type="primary"):
-        series = load_series_or_message(inp)
-        if series is None:
-            st.session_state.pop("optimizer", None)
-            return
-        mode = "single" if mode_label == "Single window" else "multi"
-        r = optimize(
-            series["avg_da_lmp"].tolist(),
-            lmp_strike=inp["lmp_strike"],
-            esa=inp["esa_strike"],
-            lcoe=inp["lcoe_strike"],
-            prime_power=inp["prime_power"],
-            mode=mode,
-            min_run=int(min_run),
-            max_run=int(max_run),
-            startup_cost=float(startup_cost),
-            fuel_cap=float(fuel_cap),
-        )
-        st.session_state["optimizer"] = {
-            "r": r,
-            "series": series,
-            "lmp_strike": inp["lmp_strike"],
-            "esa_strike": inp["esa_strike"],
-            "lcoe_strike": inp["lcoe_strike"],
-            "show_esa": inp["show_esa"],
-            "show_lcoe": inp["show_lcoe"],
-        }
-
-    state = st.session_state.get("optimizer")
-    if state is None:
-        st.info("Set your operating limits above and click **Run optimizer**.", icon="▶️")
+    series = load_series_or_message(inp)
+    if series is None:
         return
 
-    r = state["r"]
+    mode = "single" if mode_label == "Single window" else "multi"
+    r = optimize(
+        series["avg_da_lmp"].tolist(),
+        lmp_strike=inp["lmp_strike"],
+        esa=inp["esa_strike"],
+        lcoe=inp["lcoe_strike"],
+        prime_power=inp["prime_power"],
+        mode=mode,
+        min_run=int(min_run),
+        max_run=int(max_run),
+        startup_cost=float(startup_cost),
+        fuel_cap=float(fuel_cap),
+    )
+
     fig = build_lmp_figure(
-        state["series"],
-        state["lmp_strike"],
-        esa_strike=state["esa_strike"],
-        show_esa=state["show_esa"],
-        show_lcoe=state["show_lcoe"],
-        lcoe_strike=state["lcoe_strike"],
+        series,
+        inp["lmp_strike"],
+        esa_strike=inp["esa_strike"],
+        show_esa=inp["show_esa"],
+        show_lcoe=inp["show_lcoe"],
+        lcoe_strike=inp["lcoe_strike"],
     )
     add_dispatch_strip(fig, r.dispatched_mask)
     st.plotly_chart(fig, width="stretch")
