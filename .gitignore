@@ -28,3 +28,9 @@ env/
 
 # Temp office lock files
 ~$*
+
+# Planning artifacts — kept locally, never tracked so they don't ship to
+# production (main). Keeps development -> main releases conflict-free.
+/plan.md
+/docs/
+*.docx
